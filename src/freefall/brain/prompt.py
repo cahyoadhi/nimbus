@@ -66,7 +66,7 @@ done "summary"            (the whole task is complete)
 {draw}
 How to work:
 - Start with the single most useful command immediately; speed matters.
-- Emit only the next few commands you are confident about (at most 6), then stop. You will get a fresh screenshot showing the result.
+- Emit a coherent batch of commands you are confident about, sized to the current screen and task. You will get a fresh screenshot after the batch.
 - End the turn after anything that changes the screen a lot (opening an app, loading a page, a dialog).
 {shortcuts}
 - Click the center of targets. Never guess coordinates outside the screenshot.

@@ -785,8 +785,11 @@ class NimbusBridge:
         cfg.confirmations = (not bool(s.get("yolo_mode", True))) and bool(s.get("confirm_risky", False))
         # Keep enough room for real workflows while stopping recovery loops in
         # a bounded time. The repeat guards handle the common stuck cases.
-        cfg.max_turns = min(max(cfg.max_turns, 16), 16)
-        cfg.max_seconds = max(cfg.max_seconds, 300.0)
+        # Give the planner enough horizon for multi-screen workflows. Safety
+        # gates, the repeat detector, and Esc twice still bound bad runs.
+        cfg.max_turns = max(cfg.max_turns, 40)
+        cfg.max_seconds = max(cfg.max_seconds, 600.0)
+        cfg.max_tokens = max(cfg.max_tokens, 1200)
         cfg.codex_effort = "medium"
         speed = str(s.get("speed") or "fast")
         # Keep screenshots crisp (1600px, quality 80) so small dashboard numbers/tables are
@@ -1166,13 +1169,13 @@ class NimbusBridge:
                 "Rules for speed and accuracy: "
                 "(1) ALWAYS use `open \"AppName\"` (e.g. `open \"Chrome\"`, `open \"Excel\"`) to launch or focus apps — NEVER press `win` or `alt+tab`. "
                 "(2) Maximize real mouse interaction: click visible browser tabs, buttons, menus, dropdowns, and rows directly with `click X Y` / `double X Y`, and SCROLL DOWN (`scroll X Y 0 450`) with the mouse whenever a dashboard, table, or web page may have more items below the fold. "
-                "(3) NEVER call `inspect` more than once on the same area! If you still need more info, scroll the page or click the element with the mouse, then answer. "
+                "(3) Use `inspect` whenever a region needs closer reading. Prefer a fresh screenshot after inspecting, and do not keep inspecting a region that already answers the question. "
                 "(4) If an app like Chrome is ALREADY open/visible with the target tab visible, click that tab directly instead of opening a new window or re-typing the URL. "
-                "(5) NEVER emit `wait` more than once in a row when the screen hasn't changed — act directly on what is visible or call `open \"AppName\"`. "
+                "(5) Use `wait` when the app is loading, then re-read the screen. If it remains unchanged, choose a different recovery action instead of looping. "
                 "(6) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
                 "(click the center of its `×` / Close / 'Tutup' / 'Nanti' button, or press `escape` if no close button works) and end your turn to see the fresh screenshot before acting on the page underneath. "
                 "(7) When finishing, put the COMPLETE, concrete answer directly inside `done \"...\"` (not just a short generic title) and call `freefall_commands` ONLY ONCE per turn."
-                " (8) If an action fails, follow this recovery ladder exactly once per rung: re-read the fresh screenshot, re-focus the target app, close only a blocking popup, try the keyboard or accessibility equivalent, then report the blocker. Never repeat the same click area more than three times."
+                " (8) If an action fails, re-read the fresh screenshot, re-focus the target app, close only a blocking popup, and try a keyboard or accessibility equivalent. Do not repeat an unchanged action indefinitely."
                 " (9) After every mutating action, verify the expected visible change before planning the next action. If the change is absent, re-plan from the new screenshot instead of continuing the old batch."
             )
 

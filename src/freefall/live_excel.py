@@ -393,8 +393,7 @@ CRITICAL DESIGN & FORMULA RULES:
    collapse a requested accounting system into one personal-finance sheet.
 9. For an accounting request, use a complete Indonesian service-business CoA
    with account codes, account names, account types, normal balance, and notes.
-   Include at least 25 accounts spanning assets, liabilities, equity, revenue,
-   cost of services, and operating expenses.
+   Choose the account depth and sheet set from the user's business context.
 10. Return ONLY valid JSON.
 """
 
@@ -665,8 +664,8 @@ async def generate_excel_blueprint(
         user_parts.append(
             "DOMAIN CONTRACT: This is a business accounting workbook request for a service business. "
             "Think through the accounting workflow and return a model-designed workbook with separate sheets, "
-            "at minimum Dashboard, Chart of Accounts (CoA), General Journal, General Ledger, Accounts Receivable, "
-            "Service Revenue, and Operating Expenses. The CoA must contain at least 25 realistic accounts with "
+            "Use suitable separate sheets such as Dashboard, Chart of Accounts (CoA), General Journal, General Ledger, Accounts Receivable, "
+            "Service Revenue, and Operating Expenses when they fit the request. The CoA should contain an appropriate set of realistic accounts with "
             "account code, account name, account type, normal balance, and notes. Do not use a personal-finance template."
         )
         full_prompt = "\n\n".join(user_parts)

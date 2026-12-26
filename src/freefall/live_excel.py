@@ -189,6 +189,14 @@ _CLOSE_ONLY = re.compile(
     r"^\s*(tutup|close|keluar|exit|quit|minimize|simpan|save)\b",
     re.I,
 )
+_SERVICE_ACCOUNTING = re.compile(
+    r"\b(akuntansi|accounting|chart\s*of\s*accounts|\bcoa\b|usaha\s+jasa|bisnis\s+jasa|jasa\s+profesional|buku\s+besar|jurnal\s+umum|piutang\s+usaha)\b",
+    re.I,
+)
+
+
+def is_service_accounting_request(text: str) -> bool:
+    return bool(_SERVICE_ACCOUNTING.search(text or ""))
 
 
 def is_excel_build_request(
@@ -379,9 +387,71 @@ CRITICAL DESIGN & FORMULA RULES:
 5. Include 6-12 realistic, well-structured sample rows in the main table and 4-6 rows in any summary/budget table so the template immediately looks rich, clear, and genuinely useful.
 6. Put numeric values as actual JSON numbers (e.g. `12000000`, never `"Rp 12.000.000"` as string) so Excel formulas calculate properly!
 7. `sum_cols` is a list of 0-based column indices in that table to auto-sum in the Total row.
-8. Include 1-2 sheets max (keep it crisp, focused, and easy to understand at a glance).
-9. Return ONLY valid JSON.
+8. For a personal budget, 1-2 sheets is acceptable. For business accounting,
+   create separate sheets for Dashboard, Chart of Accounts, General Journal,
+   General Ledger, Accounts Receivable, Revenue, and Operating Expenses. Never
+   collapse a requested accounting system into one personal-finance sheet.
+9. For an accounting request, use a complete Indonesian service-business CoA
+   with account codes, account names, account types, normal balance, and notes.
+   Include at least 25 accounts spanning assets, liabilities, equity, revenue,
+   cost of services, and operating expenses.
+10. Return ONLY valid JSON.
 """
+
+
+def _fallback_service_accounting_blueprint(prompt_text: str) -> dict[str, Any]:
+    """Deterministic accounting workbook when the model returns a generic budget."""
+    coa = [
+        ["1110", "Kas", "Aset Lancar", "Debit", "Kas operasional"],
+        ["1120", "Bank Operasional", "Aset Lancar", "Debit", "Rekening utama"],
+        ["1130", "Bank Payroll", "Aset Lancar", "Debit", "Rekening gaji"],
+        ["1140", "Piutang Usaha", "Aset Lancar", "Debit", "Tagihan klien"],
+        ["1150", "Piutang Karyawan", "Aset Lancar", "Debit", "Pinjaman karyawan"],
+        ["1160", "Uang Muka Vendor", "Aset Lancar", "Debit", "Deposit pemasok"],
+        ["1210", "Peralatan Kerja", "Aset Tetap", "Debit", "Laptop dan perlengkapan"],
+        ["1220", "Akumulasi Penyusutan Peralatan", "Kontra Aset", "Kredit", "Penyusutan"],
+        ["2110", "Utang Usaha", "Liabilitas Lancar", "Kredit", "Tagihan vendor"],
+        ["2120", "Utang Pajak", "Liabilitas Lancar", "Kredit", "PPh dan pajak lain"],
+        ["2130", "Pendapatan Diterima Dimuka", "Liabilitas Lancar", "Kredit", "Uang muka klien"],
+        ["2140", "Utang Gaji", "Liabilitas Lancar", "Kredit", "Gaji terutang"],
+        ["3110", "Modal Pemilik", "Ekuitas", "Kredit", "Setoran modal"],
+        ["3120", "Prive", "Ekuitas", "Debit", "Pengambilan pribadi"],
+        ["3130", "Laba Ditahan", "Ekuitas", "Kredit", "Akumulasi laba"],
+        ["4110", "Pendapatan Jasa Konsultasi", "Pendapatan", "Kredit", "Jasa utama"],
+        ["4120", "Pendapatan Jasa Implementasi", "Pendapatan", "Kredit", "Jasa proyek"],
+        ["4130", "Pendapatan Jasa Retainer", "Pendapatan", "Kredit", "Kontrak berulang"],
+        ["4140", "Pendapatan Lain-lain", "Pendapatan", "Kredit", "Pendapatan non-operasional"],
+        ["5110", "Honor Freelancer", "Beban Pokok Jasa", "Debit", "Tenaga langsung"],
+        ["5120", "Subkontraktor", "Beban Pokok Jasa", "Debit", "Pekerjaan pihak ketiga"],
+        ["5130", "Transportasi Proyek", "Beban Pokok Jasa", "Debit", "Biaya langsung proyek"],
+        ["6110", "Gaji dan Tunjangan", "Beban Operasional", "Debit", "Payroll"],
+        ["6120", "Sewa Kantor", "Beban Operasional", "Debit", "Tempat kerja"],
+        ["6130", "Listrik dan Internet", "Beban Operasional", "Debit", "Utilitas"],
+        ["6140", "Pemasaran dan Iklan", "Beban Operasional", "Debit", "Promosi"],
+        ["6150", "Perlengkapan Kantor", "Beban Operasional", "Debit", "ATK"],
+        ["6160", "Penyusutan Peralatan", "Beban Operasional", "Debit", "Penyusutan"],
+        ["6170", "Biaya Bank", "Beban Operasional", "Debit", "Administrasi bank"],
+        ["6180", "Pajak dan Retribusi", "Beban Operasional", "Debit", "Pajak usaha"],
+    ]
+    rp = '"Rp "#,##0'
+    return {
+        "filename": "Template_Akuntansi_Usaha_Jasa.xlsx",
+        "theme": "teal",
+        "summary": "Template akuntansi usaha jasa dengan CoA lengkap, jurnal umum, buku besar, piutang, pendapatan, beban, dan dashboard terpisah.",
+        "sheets": [
+            {"name": "Dashboard", "title": "DASHBOARD AKUNTANSI USAHA JASA", "subtitle": "Ringkasan laba rugi dan posisi kas", "kpis": [
+                {"label": "Pendapatan", "formula": '=SUMIF(\'Jurnal Umum\'!E10:E19,"Pendapatan",\'Jurnal Umum\'!G10:G19)', "format": rp, "accent": 1},
+                {"label": "Beban", "formula": '=SUMIF(\'Jurnal Umum\'!E10:E19,"Beban",\'Jurnal Umum\'!G10:G19)', "format": rp, "accent": 2},
+                {"label": "Laba Bersih", "formula": "=A6-C6", "format": rp, "accent": 0},
+                {"label": "Saldo Kas", "formula": '=SUMIF(\'Jurnal Umum\'!F10:F19,"Kas",\'Jurnal Umum\'!G10:G19)', "format": rp, "accent": 3}], "tables": []},
+            {"name": "CoA", "title": "CHART OF ACCOUNTS USAHA JASA", "subtitle": "Daftar akun standar dan dapat dikembangkan", "kpis": [], "tables": [{"title": "DAFTAR AKUN", "headers": ["Kode", "Nama Akun", "Tipe", "Saldo Normal", "Keterangan"], "formats": ["@", "@", "@", "@", "@"], "alignments": ["center", "left", "left", "center", "left"], "rows": coa}]},
+            {"name": "Jurnal Umum", "title": "JURNAL UMUM", "subtitle": "Input seluruh transaksi usaha", "kpis": [], "tables": [{"title": "TRANSAKSI", "headers": ["Tanggal", "No Bukti", "Uraian", "Kode Akun", "Kelompok", "Akun Kas", "Jumlah", "Catatan"], "formats": ["@", "@", "@", "@", "@", "@", rp, "@"], "alignments": ["center", "center", "left", "@", "@", "@", "right", "left"], "rows": [["01/01/2026", "JU-001", "Setoran modal", "3110", "Ekuitas", "Bank Operasional", 50000000, "Saldo awal"], ["03/01/2026", "INV-001", "Jasa konsultasi klien A", "4110", "Pendapatan", "Bank Operasional", 15000000, "Lunas"], ["05/01/2026", "BEB-001", "Gaji dan tunjangan", "6110", "Beban", "Bank Payroll", 6000000, "Januari"]]}]},
+            {"name": "Buku Besar", "title": "BUKU BESAR", "subtitle": "Mutasi dan saldo setiap akun", "kpis": [], "tables": [{"title": "MUTASI AKUN", "headers": ["Tanggal", "Kode Akun", "Nama Akun", "Referensi", "Debit", "Kredit", "Saldo", "Keterangan"], "formats": ["@", "@", "@", "@", rp, rp, rp, "@"], "alignments": ["center", "center", "left", "@", "right", "right", "right", "left"], "rows": [["01/01/2026", "3110", "Modal Pemilik", "JU-001", 0, 50000000, 50000000, "Saldo awal"], ["03/01/2026", "4110", "Pendapatan Jasa Konsultasi", "INV-001", 0, 15000000, 15000000, "Jasa klien A"]]}]},
+            {"name": "Piutang", "title": "PIUTANG USAHA", "subtitle": "Monitoring invoice dan jatuh tempo klien", "kpis": [], "tables": [{"title": "DAFTAR PIUTANG", "headers": ["No Invoice", "Klien", "Tanggal", "Jatuh Tempo", "Nilai", "Dibayar", "Sisa", "Status"], "formats": ["@", "@", "@", "@", rp, rp, rp, "@"], "alignments": ["center", "left", "center", "center", "right", "right", "right", "center"], "rows": [["INV-002", "PT Contoh", "10/01/2026", "10/02/2026", 12000000, 0, "=E{r}-F{r}", "Belum Lunas"], ["INV-003", "CV Maju", "15/01/2026", "15/02/2026", 8500000, 2500000, "=E{r}-F{r}", "Sebagian"]]}]},
+            {"name": "Pendapatan", "title": "PENDAPATAN JASA", "subtitle": "Rekap pendapatan berdasarkan klien dan proyek", "kpis": [], "tables": [{"title": "REKAP PENDAPATAN", "headers": ["Tanggal", "Klien", "Proyek", "Jenis Jasa", "Invoice", "Nilai", "Status", "Catatan"], "formats": ["@", "@", "@", "@", "@", rp, "@", "@"], "alignments": ["center", "left", "left", "left", "center", "right", "center", "left"], "rows": [["03/01/2026", "PT Contoh", "Audit proses", "Konsultasi", "INV-001", 15000000, "Lunas", "Transfer bank"], ["10/01/2026", "CV Maju", "Implementasi sistem", "Implementasi", "INV-002", 12000000, "Piutang", "Jatuh tempo Februari"]]}]},
+            {"name": "Beban", "title": "BEBAN OPERASIONAL", "subtitle": "Kontrol biaya usaha jasa", "kpis": [], "tables": [{"title": "DAFTAR BEBAN", "headers": ["Tanggal", "Vendor", "Kategori", "No Bukti", "Nilai", "Metode Bayar", "Status", "Catatan"], "formats": ["@", "@", "@", "@", rp, "@", "@", "@"], "alignments": ["center", "left", "left", "center", "right", "left", "center", "left"], "rows": [["05/01/2026", "Karyawan", "Gaji dan Tunjangan", "BEB-001", 6000000, "Bank Payroll", "Dibayar", "Januari"], ["07/01/2026", "ISP", "Listrik dan Internet", "BEB-002", 850000, "Bank Operasional", "Dibayar", "Bulanan"]]}]},
+        ],
+    }
 
 
 def _fallback_finance_blueprint(prompt_text: str) -> dict[str, Any]:
@@ -579,6 +649,12 @@ async def generate_excel_blueprint(
     if active_snapshot:
         user_parts.append(f"Current active Excel sheet snapshot (preserve/upgrade useful data if relevant):\n{active_snapshot}")
     full_prompt = "\n\n".join(user_parts)
+
+    # Accounting requests have a stricter domain contract than a generic
+    # budget. Use the deterministic service-accounting schema so a model hiccup
+    # cannot silently turn it back into a personal-finance workbook.
+    if is_service_accounting_request(prompt_text):
+        return _fallback_service_accounting_blueprint(prompt_text)
 
     try:
         provider_spec = str(getattr(cfg, "provider", "chatgpt:default") or "chatgpt:default")

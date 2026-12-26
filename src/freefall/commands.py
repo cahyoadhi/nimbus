@@ -711,6 +711,26 @@ class LineParser:
                 return []
             line = line[end + len(THINK_CLOSE) :]
         stripped = line.strip()
+        # Some streaming/model adapters occasionally omit newlines between
+        # command lines. Without a repair, `open "Chrome"wait 1500press...`
+        # is accepted as one app name and Windows reports a misleading file
+        # not found error. Split only at unambiguous command boundaries.
+        compound = re.match(
+            r'^(?P<head>(?:open|type|say|done|note)\s+["\'](?:\\.|[^"\'])*["\'])\s*(?P<tail>(?:' +
+            r'|'.join(sorted(VERBS, key=len, reverse=True)) + r')\b.*)$',
+            stripped,
+            re.S | re.I,
+        )
+        if compound:
+            return self._line(compound.group("head")) + self._line(compound.group("tail"))
+        compound = re.match(
+            r'^(?P<head>wait\s+\d+)\s*(?P<tail>(?:' +
+            r'|'.join(sorted(VERBS, key=len, reverse=True)) + r')\b.*)$',
+            stripped,
+            re.S | re.I,
+        )
+        if compound:
+            return self._line(compound.group("head")) + self._line(compound.group("tail"))
         if stripped.startswith("```"):
             self.in_fence = not self.in_fence
             rest = stripped.lstrip("`").strip()

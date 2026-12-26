@@ -454,6 +454,17 @@ def _fallback_service_accounting_blueprint(prompt_text: str) -> dict[str, Any]:
     }
 
 
+def _valid_service_blueprint(bp: dict[str, Any]) -> bool:
+    sheets = bp.get("sheets") if isinstance(bp, dict) else None
+    if not isinstance(sheets, list) or len(sheets) < 4:
+        return False
+    names = " ".join(str(s.get("name", "")) for s in sheets if isinstance(s, dict)).lower()
+    if "coa" not in names and "chart" not in names:
+        return False
+    joined = " ".join(json.dumps(s, ensure_ascii=False) for s in sheets).lower()
+    return sum(1 for token in ("kode", "code", "akun", "account", "saldo normal", "normal balance") if token in joined) >= 3
+
+
 def _fallback_finance_blueprint(prompt_text: str) -> dict[str, Any]:
     """Guaranteed high-quality fallback if the LLM JSON call fails."""
     is_en = bool(re.search(r"\b(finance|budget|expense|income|create|build)\b", prompt_text, re.I)) and not bool(
@@ -650,11 +661,15 @@ async def generate_excel_blueprint(
         user_parts.append(f"Current active Excel sheet snapshot (preserve/upgrade useful data if relevant):\n{active_snapshot}")
     full_prompt = "\n\n".join(user_parts)
 
-    # Accounting requests have a stricter domain contract than a generic
-    # budget. Use the deterministic service-accounting schema so a model hiccup
-    # cannot silently turn it back into a personal-finance workbook.
     if is_service_accounting_request(prompt_text):
-        return _fallback_service_accounting_blueprint(prompt_text)
+        user_parts.append(
+            "DOMAIN CONTRACT: This is a business accounting workbook request for a service business. "
+            "Think through the accounting workflow and return a model-designed workbook with separate sheets, "
+            "at minimum Dashboard, Chart of Accounts (CoA), General Journal, General Ledger, Accounts Receivable, "
+            "Service Revenue, and Operating Expenses. The CoA must contain at least 25 realistic accounts with "
+            "account code, account name, account type, normal balance, and notes. Do not use a personal-finance template."
+        )
+        full_prompt = "\n\n".join(user_parts)
 
     try:
         provider_spec = str(getattr(cfg, "provider", "chatgpt:default") or "chatgpt:default")
@@ -704,9 +719,14 @@ async def generate_excel_blueprint(
             if raw_text:
                 bp = _extract_json_object(raw_text)
                 if isinstance(bp.get("sheets"), list) and bp["sheets"]:
+                    if is_service_accounting_request(prompt_text) and not _valid_service_blueprint(bp):
+                        raise ValueError("The model blueprint did not satisfy the service-accounting contract")
                     return bp
     except Exception:
-        pass
+        if is_service_accounting_request(prompt_text):
+            # Never silently substitute a personal-finance workbook. The caller
+            # can show the real generation failure and let the user retry.
+            raise
     return _fallback_finance_blueprint(prompt_text)
 
 
